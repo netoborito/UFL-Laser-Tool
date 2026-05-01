@@ -44,7 +44,9 @@ So in the current install — **IL-S065 next to the DL-EN1, IL-S600 further down
 ├── plans/
 │   ├── 01-bridge-csv-refactor.md  multi-gateway + .env + UFL-friendly CSV
 │   └── 02-ufl-interface-node-setup.md  operator runbook for the PI side
-├── samples/                       example CSV output
+├── samples/
+│   ├── pi_ufl_laser.ini           sample PI UFL interface .ini for long-format CSV
+│   └── (example CSV output)
 ├── scripts/
 │   └── benchmark_sampling.py      measure achievable poll rate vs. real DL-EN1
 ├── src/keyence_pi_bridge/
@@ -63,7 +65,7 @@ Edit [config.yaml](config.yaml). Key fields:
 - `sampling.interval_s` — polling cadence (default `0.020` = 50 Hz).
 - `channels[].index` — the **slot/channel number from the rule above** (1-based).
 - `channels[].pi_tag` — PI tag name for that slot.
-- `output.format` — `long` (`timestamp,tag,value`, recommended for UFL) or `wide` (one column per tag).
+- `output.format` — `long` (`tag,timestamp,value`, recommended for UFL) or `wide` (one column per tag).
 - `output.directory` — where CSV files land.
 - `output.rotation` — `hourly` or `daily`.
 
@@ -95,7 +97,7 @@ Lasers → IL-1050 chain → DL-EN1 (TCP :64000) → keyence-pi-bridge → CSV f
                                                               PI Data Archive
 ```
 
-The bridge is decoupled from PI — it only writes CSV. The UFL interface, configured per [plans/02-ufl-interface-node-setup.md](plans/02-ufl-interface-node-setup.md), polls the CSV directory, parses each row with an `.ini` rule, and writes events to PI tags.
+The bridge is decoupled from PI — it only writes CSV. The UFL interface, configured per [plans/02-ufl-interface-node-setup.md](plans/02-ufl-interface-node-setup.md), polls the CSV directory, parses each row with an `.ini` rule, and writes events to PI tags. A working `.ini` for long-format CSV is in [samples/pi_ufl_laser.ini](samples/pi_ufl_laser.ini); it is self-describing (every row carries its own tag name) so adding lasers or gateways requires no INI change.
 
 ## Tests
 
