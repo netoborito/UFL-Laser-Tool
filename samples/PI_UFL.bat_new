@@ -1,0 +1,34 @@
+REM==================================================================
+REM  PI_UFL.bat - Laser Tool interface
+REM
+REM  Reads laser_*.csv files written by keyence-pi-bridge into
+REM  C:\PIData\UFL_Inbox and ingests them into the PI Data Archive.
+REM
+REM  See:  plans\01-bridge-csv-refactor.md  (CSV format + INI rules)
+REM        plans\02-ufl-interface-node-setup.md  (operator runbook)
+REM
+REM  OSIsoft strongly recommends using PI ICU to modify startup files.
+REM  This script exists for reference, disaster recovery, and to make
+REM  the laser-specific configuration auditable in git.
+REM
+REM  Notes:
+REM    - Replace PISRV01 with the value of PI_SERVER from the bridge's
+REM      .env file (the host running keyence-pi-bridge).
+REM    - /PS and /ID must be unique across all UFL interfaces on this
+REM      node. Do not reuse the values from your existing PI_UFL.bat.
+REM    - /f=00:00:05 polls the inbox every 5 seconds. The bridge rotates
+REM      a fresh laser_GW{n}_*.csv into the inbox every 60 seconds, so
+REM      worst-case PI lag is the rotation period plus this scan freq.
+REM    - File-monitoring settings (data folder, file mask, delete-after-
+REM      scan, archive folder) live in the INI's [Setting] section, not
+REM      on the command line, to match the existing PI_UFL.bat style.
+REM==================================================================
+REM
+  .\PI_UFL.EXE ^
+       /host=PISRV01:5450 ^
+       /PS=LASER_UFL ^
+       /ID=1 ^
+       /f=00:00:05 ^
+       /cf="C:\Program Files\PIPC\Interfaces\PI_UFL\INI\pi_ufl_laser.ini"
+REM
+REM End of PI_UFL.bat file

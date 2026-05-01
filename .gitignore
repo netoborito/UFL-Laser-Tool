@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.claude/settings.local.json
+.pytest_cache/
+build/
+dist/
+
+# Runtime output
+output/
+logs/
+*.csv
+!samples/*.csv
