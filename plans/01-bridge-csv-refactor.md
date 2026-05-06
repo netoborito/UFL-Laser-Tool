@@ -30,7 +30,7 @@ BUILDING.GW1.LASER01.DISTANCE_MM,2026-05-01 14:00:00.040,5.5221
 Decisions:
 
 - **Three columns: `tag,timestamp,value`** — adding lasers never changes the INI.
-- **Timestamp format**: `yyyy-MM-dd HH:mm:ss.fff` (3-digit milliseconds, local time). Matches the bridge's clock and is parsed in UFL with `FIELD(2).FORMAT="yyyy-MM-dd hh:mm:ss.fff"`.
+- **Timestamp format**: `yyyy-MM-dd HH:mm:ss.fff` (3-digit milliseconds, local time). Matches the bridge's clock and is parsed in UFL with `FIELD(2).FORMAT="yyyy-MM-dd hh:mm:ss.nnn"` — UFL uses `n` (count = digit count) for fractional seconds, not the .NET-style `f`.
 - **Out-of-range / sensor sentinel**: write empty value (already implemented in [../src/keyence_pi_bridge/csv_writer.py:61](../src/keyence_pi_bridge/csv_writer.py#L61)). UFL's `Number` parser will skip empty fields, so no Bad event is written — same effect as the current behavior.
 - **Decimal precision**: 4 dp (current, unchanged).
 
@@ -153,7 +153,7 @@ FIELD(1).NAME = "TagName"
 FIELD(1).TYPE = "String"
 FIELD(2).NAME = "Timestamp"
 FIELD(2).TYPE = "DateTime"
-FIELD(2).FORMAT = "yyyy-MM-dd hh:mm:ss.fff"
+FIELD(2).FORMAT = "yyyy-MM-dd hh:mm:ss.nnn"
 FIELD(3).NAME = "Value"
 FIELD(3).TYPE = "Number"
 

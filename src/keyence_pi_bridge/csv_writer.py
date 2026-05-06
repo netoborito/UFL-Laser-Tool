@@ -7,7 +7,8 @@ never sees a partially-written file.
 
 The timestamp format string accepts the non-standard `%3f` token, which
 expands to a 3-digit millisecond field. This matches the UFL INI
-`FIELD(2).FORMAT="yyyy-MM-dd hh:mm:ss.fff"` shape exactly.
+`FIELD(2).FORMAT="yyyy-MM-dd hh:mm:ss.nnn"` shape exactly. (UFL uses
+`n` for fractional-second digits, not the .NET-style `f`.)
 """
 from __future__ import annotations
 

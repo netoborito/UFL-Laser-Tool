@@ -111,3 +111,72 @@ Repeat for all 10 lasers. UFL can auto-create them, but pre-creating means Zero/
 | Events show as Bad / no value | CSV value column was empty (sensor over-range) | Expected; verify by checking the source CSV row |
 | `.tmp` files appear in inbox | Bridge crashed mid-rotation, or wrong write path | Restart bridge; confirm bridge writes to `*.csv.tmp` and renames |
 | Events delayed by minutes | File polling interval too long, or bridge rotation too slow | Lower UFL polling to 5s; confirm bridge `ROTATION_SECONDS=60` |
+
+## 11. Install the bridge as a Windows service
+
+The bridge is the *producer* side (UFL is the consumer); on a single-machine deployment both run on this interface node. It needs to be a Windows service so it survives reboots, restarts on crash, and is manageable via the same `net start` / `services.msc` tooling as the UFL interface.
+
+**OS support note.** This recipe targets **Windows Server 2012 R2** and pins **Python 3.12.x** (Python 3.13 dropped support for the NT 6.3 kernel that 2012 R2 / Win 8.1 share). On Server 2016+ you can use any current Python.
+
+### 11.1 Prereqs on the interface node
+
+1. **Python 3.12.x** for all users — install to `C:\Python312\` and tick "Add Python to PATH".
+2. **NSSM 2.24+** ([nssm.cc](https://nssm.cc)) — drop `nssm.exe` into a directory on PATH (e.g. `C:\Tools\NSSM\`) or place it next to the bridge install dir.
+3. Service account with: read on the bridge install dir, **read+write+rename** on `C:\PIData\UFL_Inbox`, and network reachability to all `GW{n}_HOST` IPs in `.env`. The same account that already runs the UFL service is fine — it gives you one ACL to manage.
+
+### 11.2 Install the bridge code
+
+```cmd
+mkdir C:\Apps\keyence-pi-bridge
+xcopy /E /I <source-checkout>\* C:\Apps\keyence-pi-bridge\
+cd C:\Apps\keyence-pi-bridge
+C:\Python312\python.exe -m venv .venv
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\python.exe -m pip install .
+```
+
+The last line creates `.venv\Scripts\keyence-pi-bridge.exe` — that's the console-script shim NSSM will run as the service. (No PyInstaller build needed; pip generates this `.exe` automatically from `[project.scripts]` in `pyproject.toml`.)
+
+### 11.3 Configure `.env`
+
+Copy `.env.example` to `.env` and fill in `CSV_OUTPUT_DIR`, `PI_SERVER`, gateway hosts, and tag names. **`CSV_OUTPUT_DIR` must exactly match the UFL interface's `[Setting].DataFolder`** in [pi_ufl_laser.ini](../samples/pi_ufl_laser.ini) — they share an inbox.
+
+### 11.4 Register the service
+
+From an **elevated** cmd prompt, run [../samples/install_service.bat](../samples/install_service.bat). Edit the four `set` lines at the top first if your paths differ from the defaults (`C:\Apps\keyence-pi-bridge`, etc.).
+
+The script registers the service with these key settings:
+- **Stop method**: send `Ctrl+C` and wait 10 s, so the bridge's SIGINT handler can rename the in-progress `.csv.tmp` cleanly ([plan 01 §3](01-bridge-csv-refactor.md#3-file-naming-and-atomic-rotation)). Falls through to `TerminateProcess` if the bridge ignores it.
+- **Restart on crash**: 5 s delay, unlimited retries.
+- **Startup type**: Automatic.
+- **Logs**: `%APP_DIR%\logs\bridge.{out,err}.log`, rotated at 10 MB by NSSM.
+
+### 11.5 Set the run-as account
+
+Open `services.msc` → **KeyencePIBridge** → **Log On** tab → set the same service account as `PI_UFL_Laser`. Then start the service:
+
+```cmd
+net start KeyencePIBridge
+```
+
+### 11.6 Verify end-to-end
+
+1. `sc query KeyencePIBridge` → STATE: `RUNNING`.
+2. `dir C:\PIData\UFL_Inbox` within ~60 s → at least one `laser_GW{n}_*.csv` per active gateway, no orphan `.tmp`.
+3. `tail C:\Apps\keyence-pi-bridge\logs\bridge.out.log` → startup banner showing the configured tag list and PI Zero/Span ranges.
+4. Confirm the chain works: those CSVs disappear within ~5 s as UFL ingests them, and SMT shows live values (matches §8 step 1-3 above).
+
+### 11.7 Upgrade / uninstall
+
+- **Upgrade bridge code**: `net stop KeyencePIBridge` → drop new source over `%APP_DIR%` → `.venv\Scripts\python.exe -m pip install .` → `net start KeyencePIBridge`.
+- **Uninstall service**: `nssm remove KeyencePIBridge confirm`.
+- **Rotate logs manually**: NSSM auto-rotates at 10 MB, but you can also `net stop`, delete `logs\bridge.{out,err}.log`, and `net start`.
+
+### 11.8 Add to the troubleshooting cheatsheet
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Service starts then stops within seconds | `.env` missing or malformed; venv missing dependency | Tail `bridge.err.log`; confirm `.env` exists at `%APP_DIR%`; reinstall with `pip install .` |
+| `.tmp` files survive `net stop` | Stop timeout too short, or SIGINT handler hung | Raise `AppStopMethodConsole` to 30000 (30 s); check `bridge.out.log` for the shutdown line |
+| Service runs but no CSVs appear | Wrong `CSV_OUTPUT_DIR`, or service account lacks write on the inbox | `icacls C:\PIData\UFL_Inbox`; confirm `.env` `CSV_OUTPUT_DIR` matches UFL `DataFolder` |
+| Bridge can't reach a gateway | Firewall, wrong IP/port, or gateway offline | `Test-NetConnection <GW_HOST> -Port 64000`; check the per-thread reconnect log line |
