@@ -23,6 +23,15 @@ from dotenv import load_dotenv
 
 SUPPORTED_MODELS = ("IL-S600", "IL-S100", "IL-S065")
 
+# mm per raw count emitted by the IL-1050 amplifier. The IL-S600 head has 10x
+# coarser native resolution than the S100/S065, so a chain that mixes models
+# cannot share a single global scale -- it has to be looked up per head.
+MODEL_VALUE_SCALE = {
+    "IL-S600": 0.01,
+    "IL-S100": 0.001,
+    "IL-S065": 0.001,
+}
+
 
 @dataclass(frozen=True)
 class LaserConfig:
@@ -31,6 +40,7 @@ class LaserConfig:
     model: str            # one of SUPPORTED_MODELS
     range_min_mm: float
     range_max_mm: float
+    value_scale: float    # mm per raw count, from MODEL_VALUE_SCALE[model]
 
 
 @dataclass(frozen=True)
@@ -45,7 +55,6 @@ class GatewayConfig:
 class SensorConfig:
     timeout_s: float
     reconnect_backoff_s: float
-    value_scale: float
 
 
 @dataclass(frozen=True)
@@ -82,7 +91,6 @@ def load_from_env(env_file: str | Path | None = ".env") -> AppConfig:
     sensor = SensorConfig(
         timeout_s=float(_get("SENSOR_TIMEOUT_S", "2.0")),
         reconnect_backoff_s=float(_get("RECONNECT_BACKOFF_S", "5.0")),
-        value_scale=float(_get("VALUE_SCALE", "0.001")),
     )
     log_level = _get("LOG_LEVEL", "INFO")
 
@@ -150,7 +158,16 @@ def _load_lasers(
                 f"(set IL_S{model.split('-')[1].lstrip('S')}_RANGE_MIN_MM and _MAX_MM)"
             )
         lo, hi = model_ranges[model]
-        lasers.append(LaserConfig(index=i, pi_tag=tag, model=model, range_min_mm=lo, range_max_mm=hi))
+        lasers.append(
+            LaserConfig(
+                index=i,
+                pi_tag=tag,
+                model=model,
+                range_min_mm=lo,
+                range_max_mm=hi,
+                value_scale=MODEL_VALUE_SCALE[model],
+            )
+        )
         i += 1
     return tuple(lasers)
 

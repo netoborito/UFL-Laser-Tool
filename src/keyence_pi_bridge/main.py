@@ -73,7 +73,6 @@ def _run_gateway(gw: cfg.GatewayConfig, app_cfg: cfg.AppConfig, stop: threading.
         host=gw.host,
         port=gw.port,
         timeout_s=app_cfg.sensor.timeout_s,
-        value_scale=app_cfg.sensor.value_scale,
     )
     warned_missing: set[int] = set()
 
@@ -130,7 +129,8 @@ def _build_samples(
         if laser.index in warned_missing:
             log.info("[%s] laser at position %d (%s) is now reporting", gw.gw_id, laser.index, laser.pi_tag)
             warned_missing.discard(laser.index)
-        samples.append(TagSample(timestamp=ts, pi_tag=laser.pi_tag, value=r.value_mm))
+        value_mm = None if r.raw_count is None else r.raw_count * laser.value_scale
+        samples.append(TagSample(timestamp=ts, pi_tag=laser.pi_tag, value=value_mm))
     return samples
 
 
@@ -145,9 +145,9 @@ def _log_startup(app_cfg: cfg.AppConfig) -> None:
     for gw in app_cfg.gateways:
         for laser in gw.lasers:
             log.info(
-                "[%s] L%d %s model=%s zero/span=%g/%g mm",
+                "[%s] L%d %s model=%s scale=%g mm/count zero/span=%g/%g mm",
                 gw.gw_id, laser.index, laser.pi_tag, laser.model,
-                laser.range_min_mm, laser.range_max_mm,
+                laser.value_scale, laser.range_min_mm, laser.range_max_mm,
             )
 
 

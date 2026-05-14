@@ -33,7 +33,8 @@ def main() -> int:
     p.add_argument("--output-dir", default="./samples")
     p.add_argument("--tag-prefix", default="KEYENCE.LASER",
                    help="PI tag prefix; per-laser tag is <prefix><N>.DISTANCE_MM")
-    p.add_argument("--scale", type=float, default=0.001)
+    p.add_argument("--scale", type=float, default=0.001,
+                   help="mm per raw count for the laser under test (S600=0.01, S100/S065=0.001)")
     p.add_argument("--no-csv", action="store_true", help="Skip CSV write to isolate network timing")
     args = p.parse_args()
 
@@ -58,7 +59,7 @@ def main() -> int:
     n_lasers: int | None = None
     tags: list[str] = []
 
-    with KeyenceClient(args.host, args.port, timeout_s=2.0, value_scale=args.scale) as c:
+    with KeyenceClient(args.host, args.port, timeout_s=2.0) as c:
         while time.monotonic() < end_at:
             cycle_start = time.monotonic()
             if last_cycle_start is not None:
@@ -86,7 +87,12 @@ def main() -> int:
             if writer is not None:
                 ts = datetime.now(timezone.utc).astimezone()
                 writer.write([
-                    TagSample(ts, tags[i], r.value_mm) for i, r in enumerate(readings)
+                    TagSample(
+                        ts,
+                        tags[i],
+                        None if r.raw_count is None else r.raw_count * args.scale,
+                    )
+                    for i, r in enumerate(readings)
                 ])
             samples_written += len(readings)
 

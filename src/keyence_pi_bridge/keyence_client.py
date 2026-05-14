@@ -18,8 +18,10 @@ Wire format observed against the real DL-EN1 firmware (2 chained amplifiers):
   Reading.channel reflects that position. unit_id is also exposed for
   diagnostics, in case you've hand-assigned distinct IDs in IL-Navigator.
 
-  Values are signed 9-digit integers in the amplifier's display unit. Default
-  scale for IL-series is 0.001, i.e. integer 5522 == 5.522 mm.
+  Values are signed 9-digit integers in the head's native count unit. The
+  count-to-mm scale differs per head (S600 = 0.01 mm/count, S100/S065 =
+  0.001 mm/count), so the client returns raw counts and leaves scaling to
+  the caller — see config.MODEL_VALUE_SCALE and main._build_samples.
 
   Errors:
       ER,<cmd>,<code>\r\n
@@ -38,7 +40,6 @@ from dataclasses import dataclass
 
 TERMINATOR = b"\r\n"
 ENCODING = "ascii"
-DEFAULT_VALUE_SCALE = 0.001  # 9-digit integer counts -> mm
 # Real measurements are bounded by sensor head range (varies by model:
 # IL-S600 ≈ ±400 mm, IL-S100 ≈ ±35 mm, IL-S065 ≈ ±10 mm). Any raw count
 # this large is the amplifier's out-of-range sentinel, not data.
@@ -51,17 +52,16 @@ class KeyenceError(RuntimeError):
 
 @dataclass
 class Reading:
-    channel: int   # 1-based position in the MS response (= laser index on the chain)
-    unit_id: int   # IL-1050 amplifier ID echoed by the device (default 01 for all)
-    value_mm: float | None  # None if the sensor reported over/under range
+    channel: int       # 1-based position in the MS response (= laser index on the chain)
+    unit_id: int       # IL-1050 amplifier ID echoed by the device (default 01 for all)
+    raw_count: int | None  # signed integer counts in the head's native unit; None if over-range
 
 
 class KeyenceClient:
-    def __init__(self, host: str, port: int, timeout_s: float, value_scale: float = DEFAULT_VALUE_SCALE):
+    def __init__(self, host: str, port: int, timeout_s: float):
         self._host = host
         self._port = port
         self._timeout_s = timeout_s
-        self._value_scale = value_scale
         self._sock: socket.socket | None = None
         self._buf = bytearray()
 
@@ -90,7 +90,7 @@ class KeyenceClient:
 
     def read_all_channels(self) -> list[Reading]:
         line = self._command("MS")
-        return _parse_ms_response(line, self._value_scale)
+        return _parse_ms_response(line)
 
     def _command(self, cmd: str) -> str:
         if self._sock is None:
@@ -120,7 +120,7 @@ class KeyenceClient:
         return line.decode(ENCODING).strip()
 
 
-def _parse_ms_response(line: str, scale: float) -> list[Reading]:
+def _parse_ms_response(line: str) -> list[Reading]:
     parts = line.split(",")
     if not parts or parts[0] != "MS":
         raise KeyenceError(f"unexpected response (expected 'MS,...'): {line!r}")
@@ -142,13 +142,13 @@ def _parse_ms_response(line: str, scale: float) -> list[Reading]:
             Reading(
                 channel=position,
                 unit_id=unit_id,
-                value_mm=_parse_value(val_raw, scale),
+                raw_count=_parse_count(val_raw),
             )
         )
     return readings
 
 
-def _parse_value(raw: str, scale: float) -> float | None:
+def _parse_count(raw: str) -> int | None:
     raw = raw.strip()
     # Hex-mode sentinel (string of F's, optionally signed).
     if raw.lstrip("+-").upper().strip("F") == "":
@@ -159,4 +159,4 @@ def _parse_value(raw: str, scale: float) -> float | None:
         raise KeyenceError(f"could not parse value {raw!r}") from e
     if abs(n) >= OUT_OF_RANGE_MAGNITUDE:
         return None
-    return n * scale
+    return n

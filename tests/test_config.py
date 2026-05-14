@@ -42,6 +42,9 @@ def test_load_single_gateway(monkeypatch, tmp_path):
         (2, "B.GW1.L2", "IL-S100"),
     ]
     assert gw.lasers[0].range_min_mm == 200 and gw.lasers[0].range_max_mm == 1000
+    # S600 has 10 µm/count, S100 has 1 µm/count -- chained heads cannot share one scale.
+    assert gw.lasers[0].value_scale == 0.01
+    assert gw.lasers[1].value_scale == 0.001
 
 
 def test_load_two_gateways(monkeypatch, tmp_path):

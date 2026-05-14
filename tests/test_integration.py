@@ -16,7 +16,7 @@ def test_happy_path_two_channels():
         with KeyenceClient(host, port, timeout_s=2.0) as c:
             readings = c.read_all_channels()
 
-    assert [(r.channel, r.value_mm) for r in readings] == [(1, 12.345), (2, -67.89)]
+    assert [(r.channel, r.raw_count) for r in readings] == [(1, 12345), (2, -67890)]
     assert srv.commands_received == ["MS"]
 
 
@@ -30,8 +30,8 @@ def test_over_range_decimal_sentinel_is_none():
         with KeyenceClient(host, port, timeout_s=2.0) as c:
             readings = c.read_all_channels()
 
-    assert readings[0].value_mm is None
-    assert readings[1].value_mm == 10.0
+    assert readings[0].raw_count is None
+    assert readings[1].raw_count == 10000
 
 
 def test_over_range_hex_sentinel_is_none():
@@ -43,8 +43,8 @@ def test_over_range_hex_sentinel_is_none():
         with KeyenceClient(host, port, timeout_s=2.0) as c:
             readings = c.read_all_channels()
 
-    assert readings[0].value_mm is None
-    assert readings[1].value_mm == 10.0
+    assert readings[0].raw_count is None
+    assert readings[1].raw_count == 10000
 
 
 def test_sensor_error_reply_raises():
@@ -66,8 +66,8 @@ def test_client_reassembles_chunked_response():
         with KeyenceClient(host, port, timeout_s=2.0) as c:
             readings = c.read_all_channels()
 
-    assert readings[0].value_mm == 12.345
-    assert readings[1].value_mm == -67.89
+    assert readings[0].raw_count == 12345
+    assert readings[1].raw_count == -67890
 
 
 def test_back_to_back_reads_share_one_connection():
@@ -90,7 +90,7 @@ def test_reconnect_after_peer_close():
         c = KeyenceClient(host, port, timeout_s=2.0)
         c.connect()
         first = c.read_all_channels()
-        assert first[0].value_mm == 12.345
+        assert first[0].raw_count == 12345
 
         with pytest.raises(KeyenceError):
             c.read_all_channels()
@@ -98,7 +98,7 @@ def test_reconnect_after_peer_close():
         c.close()
         c.connect()
         second = c.read_all_channels()
-        assert second[0].value_mm == 12.345
+        assert second[0].raw_count == 12345
         c.close()
 
     assert srv.connections_handled == 2
