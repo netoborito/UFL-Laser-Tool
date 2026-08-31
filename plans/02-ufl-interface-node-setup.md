@@ -180,3 +180,26 @@ net start KeyencePIBridge
 | `.tmp` files survive `net stop` | Stop timeout too short, or SIGINT handler hung | Raise `AppStopMethodConsole` to 30000 (30 s); check `bridge.out.log` for the shutdown line |
 | Service runs but no CSVs appear | Wrong `CSV_OUTPUT_DIR`, or service account lacks write on the inbox | `icacls C:\PIData\UFL_Inbox`; confirm `.env` `CSV_OUTPUT_DIR` matches UFL `DataFolder` |
 | Bridge can't reach a gateway | Firewall, wrong IP/port, or gateway offline | `Test-NetConnection <GW_HOST> -Port 64000`; check the per-thread reconnect log line |
+
+### 11.9 Offline / air-gapped install
+
+Most production interface nodes can't reach `pypi.org` or `python.org`. For those, build a self-contained bundle on a connected machine and carry it over.
+
+**On a connected machine** (developer workstation, build VM):
+
+```cmd
+samples\build_offline_bundle.bat
+```
+
+This produces `offline_bundle\` containing:
+- `python-3.12.8-amd64.exe` — Python installer
+- `nssm.exe` — 64-bit Non-Sucking Service Manager
+- `wheels\*.whl` — pre-built `keyence_pi_bridge` and `python-dotenv` wheels (`py3-none-any`, so portable across Python 3.10–3.12)
+- `src\`, `pyproject.toml`, `.env.example` — bridge source for reference
+- `bootstrap.bat`, `install_service.bat`, `README_OFFLINE.md` — operator scripts and runbook
+
+The Python installer and NSSM are cached after the first run; subsequent rebuilds only refresh the wheels. Total bundle size is ~28 MB.
+
+Zip `offline_bundle\` and move it to the target via USB / file share / whatever your IT process allows. Operator follows [samples/README_OFFLINE.md](../samples/README_OFFLINE.md) on the target — replaces §11.2 (no `pip install .` step), §11.3 (uses `bootstrap.bat`), and §11.4 (uses bundled `nssm.exe` + `install_service.bat`). §11.5 onward is unchanged.
+
+**Why pre-built wheels and not `pip install .` on the target?** `pip install .` triggers a build-backend bootstrap that wants to download `setuptools` from PyPI — fatal on an air-gapped box. Pre-building `py3-none-any` wheels on the connected side and installing via `pip install --no-index --find-links wheels` skips the build step entirely.

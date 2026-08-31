@@ -14,3 +14,9 @@ output/
 logs/
 *.csv
 !samples/*.csv
+
+# Offline install bundle (binaries downloaded by samples/build_offline_bundle.bat)
+offline_bundle/
+
+# Windows shortcuts, which land here by accident
+*.lnk
